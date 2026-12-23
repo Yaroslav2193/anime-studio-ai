@@ -1,42 +1,68 @@
 # Anime Studio AI
 
-Starter Telegram bot for collaboratively developing an original 2D anime.
+Telegram-бот: личная студия для совместного создания 2D-аниме на бесплатных моделях.
+OpenAI API и платные подписки не используются.
 
-## Features in this starter
-- Telegram bot menu and project creation
-- SQLite storage for project records
-- AI-assisted character profile drafting
-- AI brainstorming for story and scenes
-- Short (~2 s, silent) video clips via `/video`, using a free Hugging Face Space
+## Что умеет
+| Кнопка | Функции |
+|---|---|
+| ➕ Новый проект / 🎬 Мои аниме | проекты, выбор, удаление |
+| обычное сообщение | ИИ-режиссёр с памятью проекта |
+| 🧑 Создать персонажа | паспорт, утверждение, концепт, виды, эмоции, позы, одежда, свой рисунок |
+| 🎨 Галерея | просмотр картинок, утверждение дизайна |
+| 📖 Сценарий | мир, сюжет, разбиение на серии |
+| 🎞 Раскадровка | 6–8 кадров на серию, правка и утверждение каждого |
+| 🎥 Производство серии | картинки, видео, озвучка, монтаж в MP4 |
+| 📂 Мои материалы | клипы, серии, экспорт сценария |
+| ⚙️ Настройки | очередь, проверка сервисов, ограничения |
 
-## Not included yet
-This first version does **not** generate images, voices, or finished episodes.
-Those require separate image/video/audio provider integrations and will be added after
-the bot is running reliably.
+## Бесплатные сервисы
+| Задача | По умолчанию | Ограничение | Замена |
+|---|---|---|---|
+| Текст | Pollinations без ключа | 1 ответ в 45 с | `LLM_BASE_URL` (Groq, OpenRouter `:free`, Ollama) |
+| Картинки | Pollinations, затем AI Horde | 1 в 45 с, водяной знак, стиль бывает полуобъёмным | `HORDE_API_KEY`, ComfyUI |
+| Видео из кадра | Hugging Face LTX-Video | несколько клипов в день | `HF_TOKEN`, ComfyUI, загрузка своего MP4 |
+| Голос | Piper (на сервере) | один русский голос на все роли | `TTS_VOICE` |
+| Монтаж | FFmpeg | файл до 50 МБ | — |
 
-## Environment variables
-- `TELEGRAM_BOT_TOKEN` — token from BotFather
-- `OPENAI_API_KEY` — API key from OpenAI Platform
-- `OPENAI_MODEL` — model name enabled for your API account
-- `DB_PATH` — SQLite database path (use persistent storage in production)
-- `HF_TOKEN` — optional free Hugging Face token; raises the daily video quota
-- `VIDEO_SPACE` — optional, defaults to `Lightricks/ltx-video-distilled`
+Лимиты и доступность бесплатных сервисов меняются без предупреждения.
+Запросы и картинки уходят на внешние серверы.
 
-## Run locally
+## Чего ждать от качества
+- Сходство персонажа между кадрами держится на тегах и общем seed. Это приблизительно.
+  Точное сходство требует своей LoRA или IP-Adapter в ComfyUI.
+- Клипы длятся около 3 секунд. Сложные бои с несколькими персонажами получаются плохо.
+- Если видео недоступно, бот сообщает об этом и не выдаёт картинку за видео.
+
+## Запуск локально
+Нужны Python 3.12 и FFmpeg.
 ```bash
-python -m venv .venv
-source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-# Fill .env with your own secrets
+cp .env.example .env      # заполни TELEGRAM_BOT_TOKEN
+set -a; source .env; set +a
 python main.py
 ```
+Тесты (Telegram и ИИ подменены): `python -m unittest tests.test_bot`
 
-## Deploy to Railway
-1. Push this repository to a private GitHub repository.
-2. In Railway, create a service from the GitHub repository.
-3. Add the environment variables in the Railway service Variables tab.
-4. Attach a persistent volume and set `DB_PATH` to a file on that volume.
-5. Deploy and check the logs.
+## Railway
+1. Сервис из этого репозитория, сборка по `Dockerfile` (`railway.json`).
+2. Переменные: `TELEGRAM_BOT_TOKEN`, желательно `ALLOWED_USER_IDS`.
+3. **Подключи Volume** (например, `/data`), иначе проекты пропадут при новом деплое.
+4. Ровно одна реплика: бот получает сообщения опросом.
 
-Never commit `.env`, Telegram bot tokens, or API keys.
+Railway сам по себе не гарантированно бесплатен: проверь тариф своего аккаунта.
+Бот можно запустить и на своём компьютере.
+
+## ComfyUI и свой вычислительный узел
+Запусти ComfyUI на компьютере с видеокартой, открой доступ по защищённому туннелю или
+приватной сети (у ComfyUI нет пароля) и укажи `COMFYUI_URL`.
+
+- Картинки: `workflows/image_sdxl.json`, чекпойнт из `COMFYUI_CHECKPOINT`.
+- Видео: в ComfyUI собери image-to-video workflow (Wan, LTX и т. п.), сохрани через
+  «Export (API)» и впиши в нём `%image%`, `%prompt%`, `%negative%`, `%seed%`.
+  Путь укажи в `COMFYUI_VIDEO_WORKFLOW`.
+
+## Безопасность
+Ключи читаются только из переменных окружения, не пишутся в базу и логи.
+Каждая кнопка проверяет владельца объекта. Бот работает только в личных чатах.
