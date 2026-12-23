@@ -1,0 +1,7 @@
+.git
+.env
+data
+voices
+*.zip
+__pycache__
+.railway

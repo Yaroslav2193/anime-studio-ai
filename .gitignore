@@ -1,0 +1,7 @@
+.env
+data/
+voices/
+__pycache__/
+.venv/
+*.db
+.railway/
