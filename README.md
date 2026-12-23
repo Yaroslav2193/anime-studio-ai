@@ -7,9 +7,10 @@ Starter Telegram bot for collaboratively developing an original 2D anime.
 - SQLite storage for project records
 - AI-assisted character profile drafting
 - AI brainstorming for story and scenes
+- Short (~2 s, silent) video clips via `/video`, using a free Hugging Face Space
 
 ## Not included yet
-This first version does **not** generate images, animation, voices, or finished episodes.
+This first version does **not** generate images, voices, or finished episodes.
 Those require separate image/video/audio provider integrations and will be added after
 the bot is running reliably.
 
@@ -18,6 +19,8 @@ the bot is running reliably.
 - `OPENAI_API_KEY` — API key from OpenAI Platform
 - `OPENAI_MODEL` — model name enabled for your API account
 - `DB_PATH` — SQLite database path (use persistent storage in production)
+- `HF_TOKEN` — optional free Hugging Face token; raises the daily video quota
+- `VIDEO_SPACE` — optional, defaults to `Lightricks/ltx-video-distilled`
 
 ## Run locally
 ```bash

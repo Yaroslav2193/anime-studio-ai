@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sqlite3
 import logging
@@ -5,11 +6,13 @@ from datetime import datetime, timezone
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton, FSInputFile
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
 from openai import OpenAI
+
+from video import generate_video
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 OPENAI_API_KEY = os.environ["OPENAI_API_KEY"]
@@ -64,13 +67,14 @@ class StudioFlow(StatesGroup):
     project_choice = State()
     character_description = State()
     character_name = State()
+    video_prompt = State()
 
 def menu():
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="🎬 Мои проекты"), KeyboardButton(text="➕ Новый проект")],
             [KeyboardButton(text="🧑 Создать персонажа"), KeyboardButton(text="✍️ Обсудить сценарий")],
-            [KeyboardButton(text="❓ Помощь")]
+            [KeyboardButton(text="🎥 Создать видео"), KeyboardButton(text="❓ Помощь")]
         ],
         resize_keyboard=True
     )
@@ -103,9 +107,16 @@ async def help_message(message: Message):
         "/start — главное меню\n"
         "/new — создать проект\n"
         "/projects — список проектов\n"
-        "/character — добавить персонажа\n\n"
+        "/character — добавить персонажа\n"
+        "/video — сгенерировать короткое видео\n\n"
         "Кнопка «Обсудить сценарий» позволяет работать над сюжетом с ИИ."
     )
+
+@dp.message(Command("video"))
+@dp.message(F.text == "🎥 Создать видео")
+async def new_video(message: Message, state: FSMContext):
+    await state.set_state(StudioFlow.video_prompt)
+    await message.answer("Опиши сцену для короткого ролика (около 2 секунд, без звука).")
 
 @dp.message(Command("new"))
 @dp.message(F.text == "➕ Новый проект")
@@ -249,6 +260,37 @@ async def save_character(message: Message, state: FSMContext):
 async def script_mode(message: Message):
     await message.answer("Опиши идею сцены, конфликт или сюжетный поворот. Я помогу разработать его.")
 
+@dp.message(StudioFlow.video_prompt)
+async def make_video(message: Message, state: FSMContext):
+    text = (message.text or "").strip()
+    if not text:
+        await message.answer("Опиши сцену текстом.")
+        return
+    await state.clear()
+    await message.answer("⏳ Генерирую видео. Это может занять пару минут.")
+    try:
+        # The video model understands English much better than Russian.
+        try:
+            prompt = await asyncio.to_thread(
+                ask_ai,
+                "Переведи описание сцены на английский для генератора видео. "
+                "Ответь только переводом.\n\n" + text,
+            )
+        except Exception:
+            log.exception("Prompt translation failed, using the original text")
+            prompt = text
+        path = await asyncio.to_thread(generate_video, prompt)
+        await message.answer_video(FSInputFile(path), reply_markup=menu())
+    except Exception:
+        log.exception("Video generation failed")
+        await message.answer(
+            "Не удалось создать видео. Возможно, бесплатный лимит на сегодня "
+            "исчерпан или сервис перегружен. Попробуй позже.",
+            reply_markup=menu()
+        )
+        return
+    os.remove(path)
+
 @dp.message()
 async def general_chat(message: Message):
     text = (message.text or "").strip()
@@ -271,5 +313,4 @@ async def main():
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
-    import asyncio
     asyncio.run(main())
